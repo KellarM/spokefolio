@@ -1,9 +1,9 @@
 // Server-side PDF rendering for the résumé and cover letter.
 //
 // The same document the Word export builds, drawn with pdf-lib: the chosen style's
-// typography (base44/shared/resumeTemplates.ts), its section order, and the same two-page
-// fit (base44/shared/resumeFit.ts), so the PDF a candidate downloads carries what the Word
-// file carries. Only the standard PDF fonts are available, so a style's serif family draws
+// typography (base44/shared/resumeTemplates.ts) and its section order, so the PDF a
+// candidate downloads carries exactly what the Word file carries. Only the standard PDF
+// fonts are available, so a style's serif family draws
 // as Times and its sans family as Helvetica; decorative treatments (bands behind the
 // identity, portraits) are not reproduced. Text stays real and selectable, which keeps the
 // file readable by applicant tracking systems.
@@ -11,7 +11,6 @@
 import { PDFDocument, StandardFonts, rgb } from 'npm:pdf-lib@1.17.1';
 import { documentFile, documentName } from './filenames.ts';
 import { applyLayoutToTheme, applyStyleOverrides, resolveDocxConfig, resolveDocxTheme, tintHex } from './resumeTemplates.ts';
-import { fitResumeToPages } from './resumeFit.ts';
 
 const PAGE = { width: 612, height: 792 }; // US Letter, points
 const INK = rgb(0.12, 0.13, 0.16);
@@ -371,8 +370,9 @@ export async function buildResumePdf({
   // parts they restyled by clicking them in the preview on top.
   const theme = applyStyleOverrides(applyLayoutToTheme(resolveDocxTheme(template), layout), overrides);
   const config = resolveDocxConfig(template, layout);
-  // The same two-page fit the Word file applies, so both carry identical content.
-  const data: any = fitResumeToPages(resume || {}, template);
+  // The file prints the résumé exactly as the page shows it: nothing is trimmed on the way
+  // out, so a skill the candidate added is a skill the reader receives.
+  const data: any = resume || {};
 
   const side = Math.max(34, twips(theme.margin, 50.4));
   const margin: Margins = { top: side, right: side, bottom: side, left: side };

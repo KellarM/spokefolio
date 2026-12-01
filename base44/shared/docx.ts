@@ -2,7 +2,6 @@
 // Builds a valid Word package (OOXML) and stores it as an uncompressed ZIP.
 
 import { applyLayoutToTheme, applyStyleOverrides, resolveDocxConfig, resolveDocxTheme, tintHex } from './resumeTemplates.ts';
-import { fitResumeToPages } from './resumeFit.ts';
 import { documentName } from './filenames.ts';
 
 const encoder = new TextEncoder();
@@ -519,8 +518,9 @@ export function buildResumeDocx({ profile, resume, label, template, photo, layou
   const theme = applyStyleOverrides(applyLayoutToTheme(resolveDocxTheme(template), layout), overrides);
   const config = resolveDocxConfig(template, layout);
   const portrait = config.photo && photo ? photo : null;
-  // However long the content grew, the file prints as two full pages.
-  const fitted = fitResumeToPages(resume || {}, template);
+  // The file prints the résumé exactly as the page shows it: nothing is trimmed on the way
+  // out, so a skill the candidate added is a skill the reader receives.
+  const fitted = resume || {};
   const body = buildBody(profile || {}, fitted, theme, config, portrait);
   return packDocx(
     body,
