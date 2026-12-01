@@ -88,7 +88,6 @@ export default async function (req) {
     // this, leave it off" - the difference between a useful fix and a wrong one.
     const history = entries
       .filter((entry: any) => cleanText(entry?.title, 120))
-      .slice(0, 12)
       .map((entry: any) => ({
         title: cleanText(entry.title, 120),
         organization: cleanText(entry.organization, 120),
@@ -99,6 +98,9 @@ export default async function (req) {
         skills: (Array.isArray(entry.skills) ? entry.skills : []).slice(0, 25).map((item: any) => cleanText(item, 60)),
         keywords: (Array.isArray(entry.keywords) ? entry.keywords : []).slice(0, 20).map((item: any) => cleanText(item, 60))
       }));
+    // Kept to a readable size: a very long history is trimmed from the oldest end, so the
+    // recent work that answers the posting always travels with the request.
+    while (history.length > 3 && JSON.stringify(history).length > 22000) history.pop();
 
     const prompt = `You are a hiring manager screening one candidate's résumé against one job posting, and you also know exactly how applicant tracking software reads a document. Grade against a balanced, realistic hiring bar: a strong, honest résumé from a real career lands in the 70s or low 80s, and 90+ is reserved for work where nearly every line carries a scope, a number and a result. Mark a résumé down only when it genuinely falls short.
 

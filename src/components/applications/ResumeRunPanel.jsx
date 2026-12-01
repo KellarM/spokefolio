@@ -49,9 +49,10 @@ export default function ResumeRunPanel({
   running,
   onApplyFix,
   applyingIndex = null,
-  proposal,
+  proposals = [],
   onAcceptProposal,
   onDiscardProposal,
+  onDiscardAllProposals,
   canUndo = false,
   undoLabel = '',
   onUndo
@@ -193,37 +194,51 @@ export default function ResumeRunPanel({
             <div className="mt-6 rounded-2xl border border-accent/25 bg-accent/5 p-5">
               <p className="eyebrow">What moves the needle</p>
               <ul className="mt-3 space-y-3">
-                {(run.fixes || []).map((fix, index) => (
-                  <li key={index} className="flex gap-3">
-                    <span className="mt-0.5 shrink-0 rounded-full border border-primary/40 bg-primary/10 px-2 py-0.5 text-[12px] font-semibold text-primary">
-                      +{fix.points}
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <p className="text-[14px] font-medium leading-snug text-foreground">{fix.title}</p>
-                      <p className="mt-1 text-[13px] leading-relaxed text-foreground/80">{fix.detail}</p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => onApplyFix(fix, index)}
-                      disabled={applyingIndex !== null}
-                      title="Write this change into the résumé, using only your own history"
-                      className="mt-0.5 inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full border border-primary/40 px-2.5 text-[12px] font-medium text-primary transition-colors hover:bg-primary hover:text-primary-foreground disabled:opacity-50"
-                    >
-                      {applyingIndex === index ? (
-                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                {(run.fixes || []).map((fix, index) => {
+                  const queued = proposals.some((item) => item.fix?.title === fix.title);
+                  return (
+                    <li key={index} className="flex gap-3">
+                      <span className="mt-0.5 shrink-0 rounded-full border border-primary/40 bg-primary/10 px-2 py-0.5 text-[12px] font-semibold text-primary">
+                        +{fix.points}
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <p className="text-[14px] font-medium leading-snug text-foreground">{fix.title}</p>
+                        <p className="mt-1 text-[13px] leading-relaxed text-foreground/80">{fix.detail}</p>
+                      </div>
+                      {queued ? (
+                        <span className="mt-0.5 inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full border border-primary/30 bg-primary/10 px-2.5 text-[12px] font-medium text-primary">
+                          In the queue
+                        </span>
                       ) : (
-                        <Plus className="h-3.5 w-3.5" />
+                        <button
+                          type="button"
+                          onClick={() => onApplyFix(fix, index)}
+                          disabled={applyingIndex !== null}
+                          title="Queue this change, written only from your own history"
+                          className="mt-0.5 inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full border border-primary/40 px-2.5 text-[12px] font-medium text-primary transition-colors hover:bg-primary hover:text-primary-foreground disabled:opacity-50"
+                        >
+                          {applyingIndex === index ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          ) : (
+                            <Plus className="h-3.5 w-3.5" />
+                          )}
+                          Add to résumé
+                        </button>
                       )}
-                      Add to résumé
-                    </button>
-                  </li>
-                ))}
+                    </li>
+                  );
+                })}
               </ul>
             </div>
           )}
 
-          {proposal && (
-            <RunFixProposal proposal={proposal} onAccept={onAcceptProposal} onDiscard={onDiscardProposal} />
+          {proposals.length > 0 && (
+            <RunFixProposal
+              proposals={proposals}
+              onAccept={onAcceptProposal}
+              onDiscard={onDiscardProposal}
+              onDiscardAll={onDiscardAllProposals}
+            />
           )}
 
           <ResumeRunDetail requirements={run.requirements} checks={run.checks} />

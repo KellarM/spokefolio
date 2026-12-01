@@ -138,8 +138,23 @@ export default async function (req) {
         keywords: list(entry.keywords, 20, 60),
         metrics: list(entry.metrics, 10, 120)
       }));
-    while (history.length > 6 && JSON.stringify(history).length > 18000) history.pop();
-    const source = historyText(history);
+    // The history that travels is the history that answers this change: an entry that speaks to
+    // the fix's own words is kept, and the unrelated ones fall away first when the request runs
+    // long. Without this, a tool named three jobs ago could drop out and the change would come
+    // back as "nothing to add" even though the candidate has done the work.
+    const fixWords = words(`${fixTitle} ${fixDetail}`).filter((word) => word.length > 3 && !STOP_WORDS.has(word));
+    const relevance = (entry: any) => {
+      const text = [entry.title, entry.summary, ...(entry.skills || []), ...(entry.keywords || []), ...(entry.accomplishments || [])]
+        .join(' ')
+        .toLowerCase();
+      return fixWords.filter((word) => text.includes(word)).length;
+    };
+    const ranked = history
+      .map((entry, index) => ({ entry, index, score: relevance(entry) }))
+      .sort((a, b) => b.score - a.score || a.index - b.index)
+      .map((item) => item.entry);
+    while (ranked.length > 6 && JSON.stringify(ranked).length > 18000) ranked.pop();
+    const source = historyText(ranked);
 
     const prompt = `You are the writer working on one candidate's résumé. The candidate ran a check over it against this posting, and has asked you to make one change that the check said was worth points. Write that change into the résumé.
 
@@ -174,7 +189,7 @@ ${JSON.stringify({
 }, null, 2)}
 
 THE CANDIDATE'S CAREER HISTORY — the only material you may use
-${JSON.stringify(history, null, 2)}
+${JSON.stringify(ranked, null, 2)}
 
 HOW TO WRITE IT
 - This pass only adds. Never take an existing line away and never rewrite an existing bullet. The only replacement allowed is the summary, and only when the change asked for is about the summary or its length.

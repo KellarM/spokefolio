@@ -47,6 +47,11 @@ export default function ResumeRunDetail({ requirements = [], checks = [] }) {
                       <span className="text-[11.5px] uppercase tracking-[0.14em] text-muted-foreground">
                         {IMPORTANCE[item.importance] || IMPORTANCE.important}
                       </span>
+                      {item.in_history && item.status !== 'covered' && (
+                        <span className="rounded-full border border-primary/35 bg-primary/10 px-2 py-0.5 text-[11.5px] font-medium text-primary">
+                          In your history
+                        </span>
+                      )}
                     </div>
                     <p className="mt-2 text-[13.5px] leading-snug text-foreground/90">{item.requirement}</p>
                     {(item.evidence || item.note) && (
