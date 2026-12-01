@@ -98,7 +98,7 @@ export default function ApplicationDetail() {
   const [runs, setRuns] = useState([]);
   const [running, setRunning] = useState(false);
   const [applyingFix, setApplyingFix] = useState(null);
-  const [proposal, setProposal] = useState(null);
+  const [pendingFixes, setPendingFixes] = useState([]);
 
   useEffect(() => {
     let cancelled = false;
@@ -544,10 +544,10 @@ export default function ApplicationDetail() {
   };
 
   // Pulling one of the pluses into the résumé: the writer works the change up from the
-  // candidate's own history and it is shown, line by line, before anything lands.
+  // candidate's own history and it is queued, line by line, before anything lands. Clicking a
+  // second plus joins the queue instead of replacing the first.
   const applyFix = async (fix, index) => {
     setApplyingFix(index);
-    setProposal(null);
     try {
       const response = await base44.functions.invoke('applyResumeFix', {
         application_id: application.id,
@@ -555,23 +555,52 @@ export default function ApplicationDetail() {
       });
       const patch = response.data?.patch;
       if (!patch) throw new Error('Nothing came back for that line. Try again in a moment.');
-      setProposal({ fix, ...buildResumeProposal(resume, patch) });
+      setPendingFixes((queue) => [...queue, { fix, patch }]);
     } catch (error) {
       reportError('Could not work up that change', error);
     }
     setApplyingFix(null);
   };
 
-  const acceptProposal = () => {
-    if (!proposal) return;
-    if (proposal.outcome === 'ready') {
-      handleResumeChange(proposal.resume, {
+  // The queue, each change written against the résumé as the ones before it would leave it, so
+  // three clicks add three changes rather than overwriting one another.
+  const pendingProposals = (() => {
+    let base = resume;
+    return pendingFixes.map((entry) => {
+      const built = buildResumeProposal(base, entry.patch);
+      base = built.resume;
+      return { fix: entry.fix, ...built };
+    });
+  })();
+
+  // A change that has been written in is no longer worth points, so it leaves the list.
+  const dropFixesFromRun = (titles) => {
+    const current = runs[0];
+    if (!current || !titles.length) return;
+    const fixes = (current.fixes || []).filter((item) => !titles.includes(item.title));
+    setRuns((list) => [{ ...current, fixes }, ...list.slice(1)]);
+    if (current.id) base44.entities.ResumeRun.update(current.id, { fixes }).catch(() => {});
+  };
+
+  const acceptProposals = () => {
+    if (!pendingProposals.length) return;
+    const ready = pendingProposals.filter((item) => item.outcome === 'ready');
+    if (ready.length) {
+      handleResumeChange(pendingProposals[pendingProposals.length - 1].resume, {
         discrete: true,
-        label: proposal.fix?.title ? 'Added the suggested change' : 'Added a suggested change'
+        label: ready.length === 1 ? 'Added the suggested change' : `Added ${ready.length} suggested changes`
       });
-      toast({ title: 'Added to the résumé', description: 'Run the check again to see the mark move.' });
+      dropFixesFromRun(ready.map((item) => item.fix?.title).filter(Boolean));
+      toast({
+        title: ready.length === 1 ? 'Added to the résumé' : `Added ${ready.length} changes to the résumé`,
+        description: 'Run the check again to see the mark move.'
+      });
     }
-    setProposal(null);
+    setPendingFixes([]);
+  };
+
+  const discardProposal = (index) => {
+    setPendingFixes((queue) => queue.filter((_, position) => position !== index));
   };
 
   // The result of the most recent finished drill, shown at the top of the page.
@@ -722,9 +751,10 @@ export default function ApplicationDetail() {
         running={running}
         onApplyFix={applyFix}
         applyingIndex={applyingFix}
-        proposal={proposal}
-        onAcceptProposal={acceptProposal}
-        onDiscardProposal={() => setProposal(null)}
+        proposal={pendingProposals}
+        onAcceptProposal={acceptProposals}
+        onDiscardProposal={discardProposal}
+        onDiscardAllProposals={() => setPendingFixes([])}
       />
 
       <section className="mt-7 rounded-2xl border border-border/70 bg-card p-5">

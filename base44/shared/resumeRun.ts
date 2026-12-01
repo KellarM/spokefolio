@@ -30,6 +30,8 @@ export interface RunRequirement {
   status: RequirementStatus;
   evidence: string;
   note: string;
+  // Whether the career behind the résumé holds this, even when the page does not show it.
+  in_history?: boolean;
 }
 
 export interface RunFix {
@@ -355,7 +357,8 @@ function readRequirements(value: unknown): RunRequirement[] {
       importance: (['critical', 'important', 'nice'].includes(item?.importance) ? item.importance : 'important') as RequirementImportance,
       status: (['covered', 'partial', 'missing'].includes(item?.status) ? item.status : 'partial') as RequirementStatus,
       evidence: clean(item?.evidence),
-      note: clean(item?.note)
+      note: clean(item?.note),
+      in_history: item?.in_history === true
     }))
     .filter((item) => item.requirement)
     .slice(0, 12);
@@ -436,7 +439,9 @@ export function buildResumeRun({ profile, resume, entries, job, coverLetter, jud
         item.note ||
         item.evidence ||
         (item.status === 'missing'
-          ? 'Nothing on the résumé answers this yet. Leave it out rather than claiming it, and prepare an answer for the interview.'
+          ? item.in_history
+            ? 'Your career history already holds this; this résumé does not show it yet. Pull it onto the page rather than leaving it off.'
+            : 'Nothing on the résumé answers this yet, and your history does not evidence it either. Leave it out rather than claiming it, and prepare an answer for the interview.'
           : 'The experience is there; make the résumé state it in the posting\u2019s own words.'),
       points: pointShare(gaps.coverage, IMPORTANCE_WEIGHT[item.importance] / importanceTotal)
     }));

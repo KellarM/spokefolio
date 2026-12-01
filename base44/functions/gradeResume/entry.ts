@@ -14,7 +14,8 @@ const JUDGEMENT_SCHEMA = {
           importance: { type: 'string', enum: ['critical', 'important', 'nice'] },
           status: { type: 'string', enum: ['covered', 'partial', 'missing'] },
           evidence: { type: 'string' },
-          note: { type: 'string' }
+          note: { type: 'string' },
+          in_history: { type: 'boolean' }
         },
         required: ['requirement', 'importance', 'status']
       }
@@ -82,6 +83,23 @@ export default async function (req) {
     // Hidden entries stay captured but never feed a resume or its checks.
     const entries = (Array.isArray(entryRecords) ? entryRecords : []).filter((entry: any) => !entry?.hidden);
 
+    // The career behind the résumé. It never earns the page a mark, but it is what lets the
+    // advice tell "your history holds this, pull it onto the page" apart from "you do not have
+    // this, leave it off" - the difference between a useful fix and a wrong one.
+    const history = entries
+      .filter((entry: any) => cleanText(entry?.title, 120))
+      .slice(0, 12)
+      .map((entry: any) => ({
+        title: cleanText(entry.title, 120),
+        organization: cleanText(entry.organization, 120),
+        summary: cleanText(entry.summary, 320),
+        accomplishments: (Array.isArray(entry.accomplishments) ? entry.accomplishments : [])
+          .slice(0, 8)
+          .map((item: any) => cleanText(item, 260)),
+        skills: (Array.isArray(entry.skills) ? entry.skills : []).slice(0, 25).map((item: any) => cleanText(item, 60)),
+        keywords: (Array.isArray(entry.keywords) ? entry.keywords : []).slice(0, 20).map((item: any) => cleanText(item, 60))
+      }));
+
     const prompt = `You are a hiring manager screening one candidate's résumé against one job posting, and you also know exactly how applicant tracking software reads a document. Grade against a balanced, realistic hiring bar: a strong, honest résumé from a real career lands in the 70s or low 80s, and 90+ is reserved for work where nearly every line carries a scope, a number and a result. Mark a résumé down only when it genuinely falls short.
 
 TARGET ROLE
@@ -104,17 +122,22 @@ ${JSON.stringify({
   certifications: resume.certifications
 }, null, 2)}
 
+THE CANDIDATE'S CAREER HISTORY — the record behind this résumé, much of it deliberately left off the page
+${JSON.stringify(history, null, 2)}
+
 WHAT TO RETURN
 - requirements: name the posting's 6-10 most important requirements, most important first — duties, tools, systems, equipment, shift patterns, certifications, safety or quality demands, and the soft skills it stresses. For each, give its importance (critical / important / nice), its status, and your reasoning:
   - covered: the résumé shows real, specific evidence for it. Name that evidence in "evidence".
   - partial: the résumé touches it, but thinly or by implication. Say what is missing in "note".
   - missing: the résumé shows nothing for it. Never credit something the résumé does not show, and never assume experience that is not on the page.
+  - When the skills line or the keyword line names a tool, system or standard the requirement asks for but no bullet shows it in use, mark it partial, not missing, and say in "note" that the skills line names it while no bullet shows it in use.
+  - in_history: set it true only when the career history itself names or plainly evidences the requirement - the tool, the certificate, the duty, the result. The history earns the résumé no credit, but it decides your advice: a requirement the page misses while the history holds it is evidence waiting to be pulled onto the page, not a claim to leave off.
 - evidence_score: 0-100 for how concretely the résumé states what the candidate did and what it produced. 85-100: nearly every bullet carries a scope, a real number and an outcome, with strong past-tense verbs and no filler. 70-84: most bullets do, a few are vague. 55-69: about half do. 40-54: mostly duties, little scope or result. Below 40: generic lines that could belong to anyone. evidence_note: one or two sentences naming what earns or holds back that mark.
 - strengths: 2-4 short lines on what this résumé does well for this posting, drawn from the résumé itself.
-- fixes: up to 3 content changes that would raise the mark most, each naming what to change and where (for example "the second bullet under the Warehouse Supervisor block"). Truthfulness is absolute: never suggest claiming experience, numbers or credentials the résumé does not hold. Where a requirement is genuinely unevidenced, say to leave it off and prepare an answer for the interview instead.
+- fixes: up to 3 content changes that would raise the mark most, each naming what to change and where (for example "the second bullet under the Warehouse Supervisor block"). Truthfulness is absolute: never suggest claiming experience, numbers or credentials the résumé does not hold. Where a requirement is unevidenced on the page but held in the career history, say to pull that evidence onto the page and where it belongs. Where neither the page nor the history holds it, say to leave it off and prepare an answer for the interview instead.
 - summary: 2-3 sentences telling the candidate plainly how this résumé lands with this employer, and what carries it.
 
-Judge the résumé only: not the career behind it, and not the cover letter. Return the result in the given schema.`;
+Credit only what the résumé shows: the career history is not on the page and earns no mark, it only informs in_history and your advice. The cover letter is not graded. Return the result in the given schema.`;
 
     const judgement = await base44.asServiceRole.integrations.Core.InvokeLLM({
       prompt,
