@@ -177,3 +177,47 @@ export function compactEntries(entries, budget = 22000) {
   }
   return out;
 }
+
+const RANK_STOP = new Set([
+  'the', 'and', 'for', 'with', 'you', 'your', 'our', 'their', 'this', 'that', 'are', 'have', 'has',
+  'from', 'into', 'all', 'any', 'per', 'plus', 'not', 'may', 'can', 'new', 'one', 'two', 'job', 'role'
+]);
+
+// Every field a stored entry holds, as one lowercase block. The original capture is included
+// because a tool, a standard or a licence is often named only there.
+export function entryText(entry) {
+  if (!entry || typeof entry !== 'object') return '';
+  const parts = [];
+  parts.push(entry.title, entry.organization, entry.summary, entry.raw_text);
+  for (const field of ['accomplishments', 'skills', 'keywords', 'metrics']) {
+    for (const item of Array.isArray(entry[field]) ? entry[field] : []) parts.push(String(item));
+  }
+  for (const role of Array.isArray(entry.roles) ? entry.roles : []) {
+    parts.push(role?.title, role?.dates);
+    for (const item of Array.isArray(role?.accomplishments) ? role.accomplishments : []) parts.push(String(item));
+  }
+  for (const period of Array.isArray(entry.duty_timeline) ? entry.duty_timeline : []) {
+    parts.push(period?.period, period?.title);
+    for (const item of Array.isArray(period?.duties) ? period.duties : []) parts.push(String(item));
+    for (const item of Array.isArray(period?.skills) ? period.skills : []) parts.push(String(item));
+  }
+  return parts.filter(Boolean).join(' \n ').toLowerCase();
+}
+
+// The entries that speak to a piece of text come first, so a tool named three jobs ago is not
+// crowded out of the prompt budget by newer, unrelated work.
+export function rankEntriesForText(entries, text) {
+  const wanted = String(text || '')
+    .toLowerCase()
+    .replace(/[^a-z0-9+#.\s]/g, ' ')
+    .split(/\s+/)
+    .filter((word) => word.length > 2 && !RANK_STOP.has(word));
+  const list = Array.isArray(entries) ? entries : [];
+  return list
+    .map((entry, index) => {
+      const haystack = entryText(entry);
+      return { entry, index, score: wanted.filter((word) => haystack.includes(word)).length };
+    })
+    .sort((a, b) => b.score - a.score || a.index - b.index)
+    .map((item) => item.entry);
+}

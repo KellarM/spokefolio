@@ -751,7 +751,7 @@ export default function ApplicationDetail() {
         running={running}
         onApplyFix={applyFix}
         applyingIndex={applyingFix}
-        proposal={pendingProposals}
+        proposals={pendingProposals}
         onAcceptProposal={acceptProposals}
         onDiscardProposal={discardProposal}
         onDiscardAllProposals={() => setPendingFixes([])}

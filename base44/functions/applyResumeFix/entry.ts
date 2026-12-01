@@ -1,5 +1,5 @@
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.54';
-import { cleanText } from '../../shared/career.ts';
+import { cleanText, compactEntries, entryText, rankEntriesForText } from '../../shared/career.ts';
 
 const PATCH_SCHEMA = {
   type: 'object',
@@ -44,18 +44,6 @@ function words(value: unknown): string[] {
     .replace(/[^a-z0-9+#.\s]/g, ' ')
     .split(/\s+/)
     .filter(Boolean);
-}
-
-// Everything the candidate's own history says, in one place to check written lines against.
-function historyText(history: any[]): string {
-  const parts: string[] = [];
-  for (const entry of history) {
-    parts.push(entry?.title, entry?.organization, entry?.summary, entry?.type, entry?.dates);
-    for (const field of ['accomplishments', 'skills', 'keywords', 'metrics']) {
-      for (const item of Array.isArray(entry?.[field]) ? entry[field] : []) parts.push(String(item));
-    }
-  }
-  return ` ${parts.filter(Boolean).join(' \n ').toLowerCase()} `;
 }
 
 // Standards, systems and licences are written as capitals — HACCP, CFIA, BRC, WHMIS, KPI, JD.
@@ -123,38 +111,15 @@ export default async function (req) {
     ]);
     const profile = (Array.isArray(profileRecords) ? profileRecords[0] : null) || {};
 
-    // The history is the only material the writer may use, so it travels with the request —
-    // trimmed, and shortened further if it would crowd out the posting and the résumé.
-    const history = (Array.isArray(entryRecords) ? entryRecords : [])
-      .filter((entry) => cleanText(entry.title, 120))
-      .map((entry) => ({
-        title: cleanText(entry.title, 120),
-        organization: cleanText(entry.organization, 120),
-        dates: [cleanText(entry.start_date, 40), cleanText(entry.end_date, 40)].filter(Boolean).join(' to '),
-        type: entry.entry_type,
-        summary: cleanText(entry.summary, 400),
-        accomplishments: list(entry.accomplishments, 8, 300),
-        skills: list(entry.skills, 25, 60),
-        keywords: list(entry.keywords, 20, 60),
-        metrics: list(entry.metrics, 10, 120)
-      }));
-    // The history that travels is the history that answers this change: an entry that speaks to
-    // the fix's own words is kept, and the unrelated ones fall away first when the request runs
-    // long. Without this, a tool named three jobs ago could drop out and the change would come
-    // back as "nothing to add" even though the candidate has done the work.
-    const fixWords = words(`${fixTitle} ${fixDetail}`).filter((word) => word.length > 3 && !STOP_WORDS.has(word));
-    const relevance = (entry: any) => {
-      const text = [entry.title, entry.summary, ...(entry.skills || []), ...(entry.keywords || []), ...(entry.accomplishments || [])]
-        .join(' ')
-        .toLowerCase();
-      return fixWords.filter((word) => text.includes(word)).length;
-    };
-    const ranked = history
-      .map((entry, index) => ({ entry, index, score: relevance(entry) }))
-      .sort((a, b) => b.score - a.score || a.index - b.index)
-      .map((item) => item.entry);
-    while (ranked.length > 6 && JSON.stringify(ranked).length > 18000) ranked.pop();
-    const source = historyText(ranked);
+    // The history is the only material the writer may use, so it travels with the request in
+    // full: every field the entry holds, the original capture included, because a tool or a
+    // licence is often named only there.
+    const records = (Array.isArray(entryRecords) ? entryRecords : []).filter((entry) => cleanText(entry?.title, 120));
+    const ranked = compactEntries(rankEntriesForText(records, `${fixTitle} ${fixDetail}`), 18000)
+      .map(({ ref, ...rest }) => rest);
+    // The check that guards the page reads the whole history, not the trimmed copy: a line is
+    // allowed when the candidate's record holds it, wherever in that record it sits.
+    const source = ` ${records.map(entryText).join(' \n ')} `;
 
     const prompt = `You are the writer working on one candidate's résumé. The candidate ran a check over it against this posting, and has asked you to make one change that the check said was worth points. Write that change into the résumé.
 

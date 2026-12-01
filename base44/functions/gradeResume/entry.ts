@@ -1,5 +1,5 @@
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.54';
-import { cleanText } from '../../shared/career.ts';
+import { cleanText, compactEntries, rankEntriesForText } from '../../shared/career.ts';
 import { buildResumeRun } from '../../shared/resumeRun.ts';
 
 const JUDGEMENT_SCHEMA = {
@@ -86,21 +86,17 @@ export default async function (req) {
     // The career behind the résumé. It never earns the page a mark, but it is what lets the
     // advice tell "your history holds this, pull it onto the page" apart from "you do not have
     // this, leave it off" - the difference between a useful fix and a wrong one.
-    const history = entries
-      .filter((entry: any) => cleanText(entry?.title, 120))
-      .map((entry: any) => ({
-        title: cleanText(entry.title, 120),
-        organization: cleanText(entry.organization, 120),
-        summary: cleanText(entry.summary, 320),
-        accomplishments: (Array.isArray(entry.accomplishments) ? entry.accomplishments : [])
-          .slice(0, 8)
-          .map((item: any) => cleanText(item, 260)),
-        skills: (Array.isArray(entry.skills) ? entry.skills : []).slice(0, 25).map((item: any) => cleanText(item, 60)),
-        keywords: (Array.isArray(entry.keywords) ? entry.keywords : []).slice(0, 20).map((item: any) => cleanText(item, 60))
-      }));
-    // Kept to a readable size: a very long history is trimmed from the oldest end, so the
-    // recent work that answers the posting always travels with the request.
-    while (history.length > 3 && JSON.stringify(history).length > 22000) history.pop();
+    // The career behind the résumé. It never earns the page a mark, but it is what lets the
+    // advice tell "your history holds this, pull it onto the page" apart from "you do not have
+    // this, leave it off". The whole record travels, the original capture included, because a
+    // tool or a licence is often named only there.
+    const history = compactEntries(
+      rankEntriesForText(
+        entries.filter((entry: any) => cleanText(entry?.title, 120)),
+        `${cleanText(application.job_title, 200)} ${cleanText(application.job_description, 6000)}`
+      ),
+      30000
+    );
 
     const prompt = `You are a hiring manager screening one candidate's résumé against one job posting, and you also know exactly how applicant tracking software reads a document. Grade against a balanced, realistic hiring bar: a strong, honest résumé from a real career lands in the 70s or low 80s, and 90+ is reserved for work where nearly every line carries a scope, a number and a result. Mark a résumé down only when it genuinely falls short.
 
