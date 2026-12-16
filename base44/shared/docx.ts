@@ -295,7 +295,7 @@ const SECTION_LABELS: Record<string, string> = {
   experience: 'Professional experience',
   education: 'Education',
   certifications: 'Certifications',
-  keywords: 'Additional keywords'
+  keywords: 'Keywords for screening software'
 };
 
 function bulletLine(item, t) {
@@ -313,7 +313,8 @@ function skillsLine(items, t) {
       (item, index) =>
         run(item, { bold: t.skillsBold, size: t.skillsSize, color: t.skillsColor, font: t.skillsFont }) +
         (index < items.length - 1
-          ? run(t.skillsSeparator, { bold: t.skillsBold, size: t.skillsSize, color: t.skillsSeparatorColor, font: t.skillsFont })
+          // One line, one colour: the preview does not tint the separators on their own.
+          ? run(t.skillsSeparator, { bold: t.skillsBold, size: t.skillsSize, color: t.skillsColor, font: t.skillsFont })
           : '')
     )
     .join('');
@@ -377,9 +378,12 @@ function buildBody(profile, resume, t, config, photo) {
   const blocks = {};
 
   if (resume.summary) {
-    blocks.summary = [
-      para(run(resume.summary, { size: t.bodySize, color: t.bodyColor, font: t.bodyFont }), { after: 80, line: t.bodyLine })
-    ];
+    // The preview keeps the candidate's own paragraph breaks, so the page keeps them too.
+    blocks.summary = String(resume.summary)
+      .split(/\n+/)
+      .map((line) => line.trim())
+      .filter(Boolean)
+      .map((line) => para(run(line, { size: t.bodySize, color: t.bodyColor, font: t.bodyFont }), { after: 80, line: t.bodyLine }));
   }
 
   const skills = (Array.isArray(resume.skills) ? resume.skills : []).filter(Boolean);
@@ -430,7 +434,7 @@ function buildBody(profile, resume, t, config, photo) {
         )
       );
       if (item.detail) {
-        items.push(para(run(item.detail, { size: t.bodySize - 1, color: t.metaColor, font: t.bodyFont }), { after: 60 }));
+        items.push(para(run(item.detail, { size: t.bodySize, color: t.bodyColor, font: t.bodyFont }), { after: 60 }));
       }
     }
     blocks.education = items;

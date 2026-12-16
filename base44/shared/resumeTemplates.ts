@@ -140,7 +140,8 @@ const BASE: DocxTheme = {
   skillsSize: 21,
   skillsColor: '1B4159',
   skillsBold: true,
-  skillsSeparator: '   \u00B7   ',
+  // The preview prints the skills as one line separated by bullets; the exports follow it.
+  skillsSeparator: '   \u2022   ',
   skillsSeparatorColor: 'B0854A',
   margin: 1008,
   skillsLayout: 'line',
@@ -163,7 +164,6 @@ const OVERRIDES: Record<string, Partial<DocxTheme>> = {
     contactFont: 'Times New Roman',
     contactColor: '333333',
     contactAlign: 'center',
-    contactSeparator: '   |   ',
     sectionFont: 'Times New Roman',
     sectionColor: '000000',
     sectionSpacing: 20,
@@ -183,7 +183,6 @@ const OVERRIDES: Record<string, Partial<DocxTheme>> = {
     skillsFont: 'Times New Roman',
     skillsColor: '000000',
     skillsBold: false,
-    skillsSeparator: '   |   ',
     skillsSeparatorColor: '333333',
     margin: 1080
   },

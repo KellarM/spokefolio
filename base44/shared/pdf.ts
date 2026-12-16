@@ -22,7 +22,7 @@ const SECTION_LABELS: Record<string, string> = {
   experience: 'Professional experience',
   education: 'Education',
   certifications: 'Certifications',
-  keywords: 'Additional keywords'
+  keywords: 'Keywords for screening software'
 };
 
 // pdf-lib's standard fonts only cover WinAnsi; anything outside it would throw.
@@ -34,8 +34,8 @@ function safe(text: unknown): string {
     .replace(/\u2014/g, '-')
     .replace(/\u2026/g, '...')
     .replace(/\u00A0/g, ' ')
+    .replace(/[\r\n\t\f\v]+/g, ' ')
     .replace(/[^\x20-\x7E\u00A1-\u00FF\u2022]/g, '')
-    .replace(/\s+/g, ' ')
     .trim();
 }
 
@@ -170,6 +170,25 @@ class Writer {
       this.y -= lineHeight;
     }
     this.y -= opts.after ?? 4;
+  }
+
+  // One line drawn as several runs, each in its own font, size and colour: the degree and
+  // its dates sit side by side the way the preview prints them.
+  runs(items: { text: string; font?: any; size?: number; color?: any }[], opts: TextOptions = {}) {
+    const size = opts.size || 10.5;
+    const lineHeight = size * (opts.lineGap || 1.35);
+    this.ensure(lineHeight);
+    let x = this.margin.left + (opts.indent || 0);
+    for (const item of items) {
+      const value = safe(item.text);
+      if (!value) continue;
+      const font = item.font || this.fonts.regular;
+      const runSize = item.size || size;
+      this.page.drawText(value, { x, y: this.y - size, size: runSize, font, color: item.color || INK });
+      x += font.widthOfTextAtSize(value, runSize);
+    }
+    this.y -= lineHeight;
+    this.y -= opts.after ?? 2;
   }
 
   // A full-width filled band; the caller writes the text inside it.
@@ -400,10 +419,11 @@ export async function buildResumePdf({
   const contactAlign = theme.identityFill ? 'left' : theme.contactAlign || align;
   const nameText = safe(profile?.full_name || 'Your Name');
   const headlineText = data.headline ? safe(data.headline) : '';
-  const contact = [profile?.location, profile?.phone, profile?.email, profile?.linkedin, profile?.website]
+  // The same line the preview prints: same details, same order, same separator.
+  const contact = [profile?.email, profile?.phone, profile?.location, profile?.linkedin, profile?.website]
     .filter(Boolean)
     .map((part) => safe(part))
-    .join('   |   ');
+    .join(theme.contactSeparator || '   \u2022   ');
 
   if (theme.identityFill) {
     const pad = 20;
@@ -423,16 +443,28 @@ export async function buildResumePdf({
     if (contact) w.text(contact, { font: contactFont, size: contactSize, color: contactColor, align: contactAlign, indent: pad, after: 0 });
     w.y = PAGE.height - margin.top - height;
   } else {
-    w.text(nameText, { font: nameFont, size: nameSize, color: nameColor, upper: theme.nameUpper, align: nameAlign, after: 3 });
-    if (headlineText) w.text(headlineText, { font: headlineFont, size: headlineSize, color: headlineColor, upper: theme.headlineUpper, align: headlineAlign, after: 4 });
-    if (contact) w.text(contact, { font: contactFont, size: contactSize, color: contactColor, align: contactAlign, after: 2 });
+    // A style with a coloured bar down the left edge of its heading (editorial, emerald)
+    // draws that bar and sets the heading clear of it, exactly as the preview does.
+    const indent = theme.identityBar ? 16 : 0;
+    const top = w.y;
+    w.text(nameText, { font: nameFont, size: nameSize, color: nameColor, upper: theme.nameUpper, align: nameAlign, indent, after: 3 });
+    if (headlineText) w.text(headlineText, { font: headlineFont, size: headlineSize, color: headlineColor, upper: theme.headlineUpper, align: headlineAlign, indent, after: 4 });
+    if (contact) w.text(contact, { font: contactFont, size: contactSize, color: contactColor, align: contactAlign, indent, after: 2 });
+    if (indent) {
+      const bottom = w.y - 1;
+      w.page.drawRectangle({
+        x: w.margin.left,
+        y: bottom,
+        width: 5,
+        height: Math.max(1, top - bottom),
+        color: ink(theme.identityBar)
+      });
+    }
   }
 
   if (theme.identityRule) {
     w.rule(ink(theme.identityRule, MUTED), Math.max(0.8, twips(theme.identityRuleSize, 1)), w.width, align);
-  } else if (theme.identityBar) {
-    w.rule(ink(theme.identityBar), Math.max(1, twips(theme.identityBarSize, 1.2)), Math.min(72, w.width), align);
-  } else {
+  } else if (!theme.identityBar) {
     w.y -= 6;
   }
 
@@ -498,12 +530,20 @@ export async function buildResumePdf({
 
   const blocks: Record<string, () => void> = {
     summary: () => {
-      if (data.summary) w.text(data.summary, { font: bodyFont.regular, size: bodySize, color: bodyColor, lineGap: bodyGap, after: 4 });
+      if (!data.summary) return;
+      // The preview keeps the candidate's own paragraph breaks, so the page keeps them too.
+      const paragraphs = String(data.summary).split(/\n+/).map((line) => line.trim()).filter(Boolean);
+      for (const paragraph of paragraphs) {
+        w.text(paragraph, { font: bodyFont.regular, size: bodySize, color: bodyColor, lineGap: bodyGap, after: 2 });
+      }
+      w.y -= 2;
     },
     skills: () => {
       const skills = (Array.isArray(data.skills) ? data.skills : []).filter(Boolean).map((s: unknown) => safe(s));
       if (!skills.length) return;
-      const separator = safe(theme.skillsSeparator) || '\u00B7';
+      // Kept unsanitised: safe() trims the separator's own padding, and the preview's
+      // bullets sit in a wide gap.
+      const separator = String(theme.skillsSeparator || '   \u2022   ');
       const font = pick(theme.skillsFont)[theme.skillsBold ? 'bold' : 'regular'];
       const size = halfPoints(theme.skillsSize, bodySize);
       const color = ink(theme.skillsColor, bodyColor);
@@ -536,7 +576,7 @@ export async function buildResumePdf({
         w.columns(skills.slice(0, half), skills.slice(half), { font, size, color, lineGap: bodyGap, after: 4 });
         return;
       }
-      w.text(skills.join(' ' + separator + ' '), { font, size, color, lineGap: bodyGap, after: 4 });
+      w.text(skills.join(separator), { font, size, color, lineGap: bodyGap, after: 4 });
     },
     experience: () => {
       const roles = (Array.isArray(data.experience) ? data.experience : []).filter(
@@ -555,7 +595,7 @@ export async function buildResumePdf({
         const details = [role.dates, role.location].filter(Boolean).join('   \u2022   ');
         if (details) w.text(details, { font: metaFont, size: metaSize, color: metaColor, after: 3 });
         if (role.summary) {
-          w.text(role.summary, { font: bodyFont.regular, size: bulletSize, color: bodyColor, lineGap: bodyGap, after: 3 });
+          w.text(role.summary, { font: bodyFont.regular, size: bodySize, color: bodyColor, lineGap: bodyGap, after: 3 });
         }
         for (const item of Array.isArray(role.bullets) ? role.bullets : []) {
           w.bullet(item, {
@@ -576,10 +616,22 @@ export async function buildResumePdf({
       for (const item of items) {
         w.ensure(30);
         w.y -= 3;
-        const line = [item.degree, item.institution].filter(Boolean).join(', ')
-          + (item.dates ? '    ' + safe(item.dates) : '');
-        w.text(line, { font: roleFont, size: roleSize, color: roleColor, after: 1 });
-        if (item.detail) w.text(item.detail, { font: metaFont, size: metaSize, color: metaColor, after: 3 });
+        const degree = [item.degree, item.institution].filter(Boolean).join(', ');
+        const dates = item.dates ? safe(item.dates) : '';
+        // The degree and its dates share one line, the dates in the smaller meta treatment,
+        // exactly as the preview prints them.
+        const inline = degree && dates
+          && roleFont.widthOfTextAtSize(safe(degree), roleSize) + metaFont.widthOfTextAtSize('    ' + dates, metaSize) <= w.width;
+        if (inline) {
+          w.runs([
+            { text: degree, font: roleFont, size: roleSize, color: roleColor },
+            { text: '    ' + dates, font: metaFont, size: metaSize, color: metaColor }
+          ], { size: roleSize, after: 1 });
+        } else {
+          if (degree) w.text(degree, { font: roleFont, size: roleSize, color: roleColor, after: dates ? 1 : 3 });
+          if (dates) w.text(dates, { font: metaFont, size: metaSize, color: metaColor, after: 1 });
+        }
+        if (item.detail) w.text(item.detail, { font: bodyFont.regular, size: bodySize, color: bodyColor, lineGap: bodyGap, after: 3 });
       }
     },
     certifications: () => {
