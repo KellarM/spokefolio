@@ -172,6 +172,43 @@ class Writer {
     this.y -= opts.after ?? 4;
   }
 
+  // A list printed as one designed line — the skills. Items wrap between themselves and
+  // never inside one, and the whole list is kept on a single page, so a printed page can
+  // never show half of it and read as a shorter list than the screen shows.
+  flow(items: string[], separator: string, opts: TextOptions = {}) {
+    const font = opts.font || this.fonts.regular;
+    const size = opts.size || 10.5;
+    const color = opts.color || INK;
+    const lineHeight = size * (opts.lineGap || 1.35);
+    const sep = separator || '   \u2022   ';
+    const labels = items.map((item) => safe(item)).filter(Boolean);
+    if (!labels.length) return;
+    const lines: string[] = [];
+    let current = '';
+    labels.forEach((label, index) => {
+      const unit = index === 0 ? label : sep + label;
+      if (current && font.widthOfTextAtSize(current + unit, size) > this.width) {
+        lines.push(current);
+        current = unit.trimStart();
+      } else {
+        current += unit;
+      }
+    });
+    if (current) lines.push(current);
+    this.ensure(lines.length * lineHeight + (opts.after ?? 4));
+    lines.forEach((line) => {
+      this.page.drawText(line, {
+        x: this.margin.left + (opts.indent || 0),
+        y: this.y - size,
+        size,
+        font,
+        color
+      });
+      this.y -= lineHeight;
+    });
+    this.y -= opts.after ?? 4;
+  }
+
   // One line drawn as several runs, each in its own font, size and colour: the degree and
   // its dates sit side by side the way the preview prints them.
   runs(items: { text: string; font?: any; size?: number; color?: any }[], opts: TextOptions = {}) {
@@ -576,7 +613,7 @@ export async function buildResumePdf({
         w.columns(skills.slice(0, half), skills.slice(half), { font, size, color, lineGap: bodyGap, after: 4 });
         return;
       }
-      w.text(skills.join(separator), { font, size, color, lineGap: bodyGap, after: 4 });
+      w.flow(skills, separator, { font, size, color, lineGap: bodyGap, after: 4 });
     },
     experience: () => {
       const roles = (Array.isArray(data.experience) ? data.experience : []).filter(

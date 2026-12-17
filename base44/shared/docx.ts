@@ -170,7 +170,10 @@ function para(runs, opts = {}) {
   // "Keep with next" belongs on headings only: on every paragraph Word treats the whole
   // body as one unbreakable block and pushes it off the first page.
   const keepNext = opts.keepNext ? '<w:keepNext/>' : '';
-  return `<w:p><w:pPr>${keepNext}${border}${fill}${tabs}${spacing}${indent}${justify}</w:pPr>${runs}</w:p>`;
+  // A list printed as one paragraph is kept whole: Word may not split the skills line
+  // across a page, so a printed page never shows half the list.
+  const keepLines = opts.keepLines ? '<w:keepLines/>' : '';
+  return `<w:p><w:pPr>${keepNext}${keepLines}${border}${fill}${tabs}${spacing}${indent}${justify}</w:pPr>${runs}</w:p>`;
 }
 
 function sectionTitle(label, t) {
@@ -369,7 +372,7 @@ function skillsBlock(items, t) {
       })
     );
   }
-  return [para(skillsLine(items, t), { after: 80, line: t.bodyLine })];
+  return [para(skillsLine(items, t), { after: 80, line: t.bodyLine, keepLines: true })];
 }
 
 function buildBody(profile, resume, t, config, photo) {
